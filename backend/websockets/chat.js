@@ -471,6 +471,7 @@ module.exports = async function(ws, data, send, broadcast, server, ctx) {
 			serverChatResponse("Cleared all blocks", location);
 		},
 		uptime: function() {
+			if(!user.operator) return;
 			serverChatResponse("Server uptime: " + calculateTimeDiff(getServerUptime()), location);
 		},
 		tell: function(id, message) {
