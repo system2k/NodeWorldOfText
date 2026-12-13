@@ -7941,10 +7941,11 @@ function makeSelectionModal() {
 			filterAdvancedChars(textRow, o_rsurrog, o_rcomb);
 			var colRow = o_color && s_colors[y] && s_colors[y].slice(0);
 			var bgColRow = o_bgcolor && s_bgcolors[y] && s_bgcolors[y].slice(0);
+			var preserveBgRow = bgColRow && bgColRow.map(bgColor => bgColor != -1);
 			var linkRow = o_link && s_links[y] && s_links[y].slice(0);
 			var protRow = o_prot && s_prots[y] && s_prots[y].slice(0);
 			var decoRow = o_deco && s_decos[y] && s_decos[y].slice(0);
-			if(o_tleft || o_tright || o_rgap) spaceTrim(textRow, o_tleft, o_tright, o_rgap, [colRow, linkRow, protRow, decoRow]);
+			if(o_tleft || o_tright || o_rgap) spaceTrim(textRow, o_tleft, o_tright, o_rgap, [colRow, bgColRow, linkRow, protRow, decoRow, preserveBgRow], preserveBgRow);
 			if(o_deco && decoRow) {
 				for(var x = 0; x < textRow.length; x++) {
 					var chr = textRow[x];
