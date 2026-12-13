@@ -2689,7 +2689,9 @@ function writeCharTo(char, charColor, tileX, tileY, charX, charY, undoFlags, und
 			if(!undoFlag_dontStepBack) {
 				undoBuffer.trim();
 			}
-			if(!isCharLatestInUndoBuffer(tileX, tileY, charX, charY)) {
+			var latestUndo = undoBuffer.top();
+			var sameUndoState = latestUndo && latestUndo[0] == tileX && latestUndo[1] == tileY && latestUndo[2] == charX && latestUndo[3] == charY && latestUndo[4] == prevChar && latestUndo[5] == prevColor && latestUndo[6] == prevLink && latestUndo[7] == prevBgColor;
+			if(!sameUndoState) {
 				// while the prevChar already stores deco info in the form of combining chars, it's stripped away once undo/redo is done
 				undoBuffer.push([tileX, tileY, charX, charY, prevChar, prevColor, prevLink, prevBgColor, getCharTextDecorations(prevChar), undoOffset]);
 			}
