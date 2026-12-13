@@ -3907,13 +3907,19 @@ function setupLinkElement() {
 		}
 	}
 	linkElm.onauxclick = function(e) {
-		if(e.which == 2) {
+		if(e.button == 1 || e.which == 2) {
 			var noMiddleClick = ["javascript", "com", "comu", "action"];
 			var prot = linkParams.protocol;
 			if(noMiddleClick.includes(prot)) {
 				e.preventDefault();
 				return false;
 			}
+		}
+	}
+	linkElm.onmousedown = function(e) {
+		if(e.button == 1 && ["javascript", "com", "comu", "action"].includes(linkParams.protocol)) {
+			e.preventDefault();
+			return false;
 		}
 	}
 }
