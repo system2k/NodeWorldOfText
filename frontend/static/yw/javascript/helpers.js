@@ -234,7 +234,7 @@ function assignColor(username) {
 	return colors[(Math.abs(avg | 0)) % colLen];
 }
 
-function spaceTrim(str_array, left, right, gaps, secondary_array) {
+function spaceTrim(str_array, left, right, gaps, secondary_array, preserve_right_array) {
 	// secondary_array is an optional argument where elements are trimmed in parallel with str_array
 	var marginLeft = 0;
 	var marginRight = 0;
@@ -249,7 +249,7 @@ function spaceTrim(str_array, left, right, gaps, secondary_array) {
 		} else {
 			countL = false;
 		}
-		if(whitespaces.indexOf(str_array[idxR]) > -1 && countR) {
+		if(whitespaces.indexOf(str_array[idxR]) > -1 && !(preserve_right_array && preserve_right_array[idxR]) && countR) {
 			marginRight++;
 		} else {
 			countR = false;
