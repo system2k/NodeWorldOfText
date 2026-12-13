@@ -4608,6 +4608,7 @@ function createSocket(getChatHist) {
 		}
 		if(!disconnectTimeout && doReconnect) {
 			disconnectTimeout = setTimeout(function() {
+				disconnectTimeout = null;
 				w.doAnnounce("Connection lost. Please wait until the client reconnects.", "err_connect");
 			}, 1000 * 2);
 		}
