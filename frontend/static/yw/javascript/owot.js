@@ -4358,6 +4358,7 @@ function event_wheel(e) {
 		deltaY: -deltaY
 	});
 	w.render();
+	updateHoveredLink(e.pageX * zoomRatio, e.pageY * zoomRatio);
 	e.preventDefault();
 }
 
