@@ -1063,12 +1063,19 @@ async function validateWorldClaim(worldname, user, isRenaming) {
 			};
 		}
 		var subWorld = await getOrCreateWorld(fullWorldname, true);
-		// already owned
-		if(subWorld.ownerId != null) {
+		// already claimed
+		if(subWorld.ownerId == user.id) {
 			releaseWorld(subWorld);
 			return {
 				error: true,
 				message: "You already own this subdirectory world"
+			};
+		}
+		if(subWorld.ownerId != null) {
+			releaseWorld(subWorld);
+			return {
+				error: true,
+				message: "Subdirectory world already has an owner"
 			};
 		}
 		// subworld is created, now claim it
