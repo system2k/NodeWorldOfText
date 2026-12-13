@@ -3980,7 +3980,7 @@ function updateHoveredLink(mouseX, mouseY, evt, safe) {
 		if(!link) return;
 		if(link.type != "coord") return;
 	}
-	if(link && linksEnabled && !regionSelectionsActive() && !stampSelectionsActive()) {
+	if(link && linksEnabled && (!regionSelectionsActive() || w.isProtecting) && !stampSelectionsActive()) {
 		currentSelectedLink = link;
 		currentSelectedLinkCoords = coords;
 		var pos = tileAndCharsToWindowCoords(tileX, tileY, charX, charY);
