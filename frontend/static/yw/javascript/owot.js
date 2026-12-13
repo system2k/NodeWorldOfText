@@ -7955,7 +7955,7 @@ function makeSelectionModal() {
 					}
 				}
 			}
-			if(o_color || (o_color && o_bgcolor)) {
+			if(o_color || o_bgcolor) {
 				for(var x = 0; x < textRow.length; x++) {
 					var col = 0;
 					var bgCol = -1;
