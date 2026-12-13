@@ -279,6 +279,12 @@ Modal.prototype.addEntry = function(label, type, validation) {
 	inp.onkeydown = function(e) {
 		if(e.key == "Enter") {
 			self.submitForm();
+		} else if(e.key == "ArrowDown") {
+			self.focusNextEntry(inp);
+			e.preventDefault();
+		} else if(e.key == "ArrowUp") {
+			self.focusPreviousEntry(inp);
+			e.preventDefault();
 		}
 	}
 	this.inputField.appendChild(lab);
@@ -297,6 +303,35 @@ Modal.prototype.addEntry = function(label, type, validation) {
 	};
 	this.formInputs.push(entryData);
 	return entryData;
+}
+
+/*
+	Move the focus to the input entry below the given one.
+	Wraps around to the first entry when the last one is reached.
+*/
+Modal.prototype.focusNextEntry = function(input) {
+	this.focusEntryOffset(input, 1);
+}
+
+/*
+	Move the focus to the input entry above the given one.
+	Wraps around to the last entry when the first one is reached.
+*/
+Modal.prototype.focusPreviousEntry = function(input) {
+	this.focusEntryOffset(input, -1);
+}
+
+Modal.prototype.focusEntryOffset = function(input, offset) {
+	var count = this.formInputs.length;
+	if(!count) return;
+	for(var i = 0; i < count; i++) {
+		if(this.formInputs[i].input != input) continue;
+		var next = (i + offset + count) % count;
+		var nextInput = this.formInputs[next].input;
+		nextInput.focus();
+		nextInput.select();
+		return;
+	}
 }
 
 /*
