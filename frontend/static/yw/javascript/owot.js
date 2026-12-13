@@ -3995,10 +3995,12 @@ function updateHoveredLink(mouseX, mouseY, evt, safe) {
 		if(link.type == "url") {
 			linkParams.coord = false;
 			var URL_Link = link.url;
+			linkParams.protocol = "";
+			linkParams.url = URL_Link;
+			linkParams.host = "";
 			linkElm.href = URL_Link;
 			linkElm.rel = "noopener noreferrer";
 			var linkProtocol = linkElm.protocol.toLowerCase();
-			linkParams.host = "";
 			var validProtocols = ["javascript:", "com:", "comu:", "action:", "http:", "https:"];
 			if(validProtocols.includes(linkProtocol)) {
 				linkParams.protocol = linkProtocol.slice(0, -1);
