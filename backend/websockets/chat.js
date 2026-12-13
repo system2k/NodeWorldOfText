@@ -847,6 +847,30 @@ module.exports = async function(ws, data, send, broadcast, server, ctx) {
 	}
 
 	if(isCommand) {
+		var commandInfo = null;
+		for(var i = 0; i < command_list.length; i++) {
+			if(command_list[i][1] == commandType) {
+				commandInfo = command_list[i];
+				break;
+			}
+		}
+		if(commandInfo) {
+			var commandRank = commandInfo[0];
+			if((commandRank == 3 && !user.operator) ||
+				(commandRank == 2 && !user.superuser) ||
+				(commandRank == 1 && !user.staff)) {
+				serverChatResponse("You do not have permission to use this command", location);
+				return;
+			}
+			var commandParams = commandInfo[2] || [];
+			var requiredParams = commandParams.filter(function(param) {
+				return param[0] != "[";
+			}).length;
+			if(commandArgs.length - 1 < requiredParams) {
+				serverChatResponse("Invalid arguments for /" + commandType, location);
+				return;
+			}
+		}
 		switch(commandType) {
 			case "worlds":
 				com.worlds();
