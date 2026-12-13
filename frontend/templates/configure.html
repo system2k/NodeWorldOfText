@@ -717,43 +717,61 @@
 					<div>
 						<b>Cell Dimensions</b>
 						<div>
-							<input type="radio" name="charsize" value="default"{%if !half_chars && !square_chars%} checked{%endif%}>
-							Default (10x18)
+							<label>
+								<input type="radio" name="charsize" value="default"{%if !half_chars && !square_chars%} checked{%endif%}>
+								Default (10x18)
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="charsize" value="square"{%if square_chars%} checked{%endif%}>
-							Square (18x18)
+							<label>
+								<input type="radio" name="charsize" value="square"{%if square_chars%} checked{%endif%}>
+								Square (18x18)
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="charsize" value="half"{%if half_chars%} checked{%endif%}>
-							Half (10x20)
+							<label>
+								<input type="radio" name="charsize" value="half"{%if half_chars%} checked{%endif%}>
+								Half (10x20)
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="charsize" value="mixed"{%if mixed_chars%} checked{%endif%}>
-							Mixed (18x20)
+							<label>
+								<input type="radio" name="charsize" value="mixed"{%if mixed_chars%} checked{%endif%}>
+								Mixed (18x20)
+							</label>
 						</div>
 					</div>
 					<div>
 						<b>Write Interval</b>
 						<div>
-							<input type="radio" name="writeinterval" value="66">
-							1/15 seconds
+							<label>
+								<input type="radio" name="writeinterval" value="66">
+								1/15 seconds
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="writeinterval" value="500">
-							1/2 seconds
+							<label>
+								<input type="radio" name="writeinterval" value="500">
+								1/2 seconds
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="writeinterval" value="1000">
-							1 second (default)
+							<label>
+								<input type="radio" name="writeinterval" value="1000">
+								1 second (default)
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="writeinterval" value="2000">
-							2 seconds
+							<label>
+								<input type="radio" name="writeinterval" value="2000">
+								2 seconds
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="writeinterval" value="custom" checked>
-							Custom:
+							<label>
+								<input type="radio" name="writeinterval" value="custom" checked>
+								Custom:
+							</label>
 							<input name="writeinterval_val" id="writeinterval_val" style="width:60px" value="{{writeinterval_val}}"> ms
 						</div>
 					</div>
@@ -788,20 +806,28 @@
 					<div>
 						<b>Rate Limit</b>
 						<div>
-							<input type="radio" name="ratelim" id="rl_0" value="off">
-							Disabled
+							<label>
+								<input type="radio" name="ratelim" id="rl_0" value="off">
+								Disabled
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="ratelim" id="rl_512" value="p512">
-							512 characters per second
+							<label>
+								<input type="radio" name="ratelim" id="rl_512" value="p512">
+								512 characters per second
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="ratelim" id="rl_32" value="p32">
-							32 characters per second
+							<label>
+								<input type="radio" name="ratelim" id="rl_32" value="p32">
+								32 characters per second
+							</label>
 						</div>
 						<div>
-							<input type="radio" name="ratelim" id="rl_x" value="custom">
-							Custom:
+							<label>
+								<input type="radio" name="ratelim" id="rl_x" value="custom">
+								Custom:
+							</label>
 							<input id="ratelim_val" name="ratelim_val" value="{{ratelim_val}}" style="width: 60px;">
 							per
 							<input id="ratelim_per" name="ratelim_per" value="{{ratelim_per}}" style="width: 60px;">
