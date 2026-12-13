@@ -3988,8 +3988,8 @@ function updateHoveredLink(mouseX, mouseY, evt, safe) {
 		linkElm.style.left = pos[0] + "px";
 		linkElm.style.top = pos[1] + "px";
 		linkElm.hidden = false;
+		linkElm.removeAttribute("href");
 		linkElm.target = "_blank";
-		linkElm.href = "";
 		linkElm.rel = "";
 		linkElm.title = "";
 		if(link.type == "url") {
@@ -4015,14 +4015,19 @@ function updateHoveredLink(mouseX, mouseY, evt, safe) {
 				if(linkProtocol == "action:") {
 					linkElm.title = "action:" + url;
 				}
+			} else {
+				linkParams.protocol = "";
+				linkParams.url = URL_Link;
+				linkParams.host = "";
+				linkElm.target = "";
+				linkElm.removeAttribute("href");
 			}
-			if(!linkElm.title) linkElm.title = "Link to URL " + linkElm.href;
+			if(!linkElm.title) linkElm.title = "Link to URL " + URL_Link;
 		} else if(link.type == "coord") {
 			linkParams.coord = true;
 			linkParams.protocol = "";
 			linkElm.target = "";
 			linkElm.href = "javascript:void(0);";
-			linkElm.target = "";
 			if(link.relative) {
 				let pos = ((link.link_tileX >= 0) ? "+" : "") + link.link_tileX + "," + ((link.link_tileY >= 0) ? "+" : "") + link.link_tileY;
 				linkElm.title = "Relative link to coordinates " + pos;
