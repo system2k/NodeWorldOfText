@@ -479,6 +479,28 @@ a:visited {
 	top: 220px;
 	left: 20px;
 }
+
+@media (max-width: 480px) {
+	#confirm_js {
+		box-sizing: border-box;
+		width: calc(100vw - 20px);
+		max-width: 441px;
+		left: 10px !important;
+	}
+	#confirm_js_code {
+		box-sizing: border-box;
+		width: calc(100% - 70px);
+		left: 20px;
+	}
+	#confirm_js_cancel {
+		left: auto;
+		right: 40px;
+	}
+	#confirm_js_copy {
+		left: auto;
+		right: 45px;
+	}
+}
 #confirm_js_copy {
 	position: absolute;
 	color: blue;
