@@ -155,10 +155,11 @@ module.exports = async function(ws, data, send, broadcast, server, ctx) {
 		username_to_display = user.display_username;
 	}
 	var has_chat_username = typeof username_to_display == "string" && !!username_to_display.trim();
+	var isBlockCommand = typeof data.message == "string" && /^\/block(?:\s|$)/i.test(data.message.trim());
 
 	if(location == "global") {
 		let chatGlobalNoAnon = getServerSetting("chatGlobalNoAnon") == "1";
-		if(chatGlobalNoAnon && !user.authenticated && !wl_can_pchat_anon) {
+		if(chatGlobalNoAnon && !user.authenticated && !wl_can_pchat_anon && !isBlockCommand) {
 			serverChatResponse("Sign in to send messages in global chat.", location);
 			return;
 		}
@@ -167,7 +168,7 @@ module.exports = async function(ws, data, send, broadcast, server, ctx) {
 			return;
 		}
 	} else if(location == "page") {
-		if(world.opts.noAnonChat && !user.authenticated && !(wl_can_pchat_anon && world.name == "")) {
+		if(world.opts.noAnonChat && !user.authenticated && !(wl_can_pchat_anon && world.name == "") && !isBlockCommand) {
 			serverChatResponse("Sign in to send messages in this world.", location);
 			return;
 		}
