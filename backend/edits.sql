@@ -1,6 +1,6 @@
 CREATE TABLE "edit" (
-    "user_id" integer REFERENCES "auth_user" ("id"),
-    "world_id" integer NOT NULL REFERENCES "world" ("id"),
+    "user_id" integer,
+    "world_id" integer NOT NULL,
     "tileY" integer NOT NULL,
     "tileX" integer NOT NULL,
     "time" integer NOT NULL,
