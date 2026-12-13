@@ -1615,11 +1615,16 @@ function getLinkXY(x, y) {
 	return getLink(tileX, tileY, charX, charY);
 }
 
+function isTextEntryElement(element) {
+	if(!element) return false;
+	return element.tagName == "INPUT" || element.tagName == "TEXTAREA" || element.tagName == "SELECT" || element.isContentEditable;
+}
+
 // copy individual chars
 function event_keydown_copy_char(e) {
 	if(Modal.isOpen) return;
 	if(!worldFocused) return;
-	if(document.activeElement.tagName == "INPUT" && document.activeElement.type == "text" && document.activeElement != elm.textInput) return;
+	if(isTextEntryElement(document.activeElement) && document.activeElement != elm.textInput) return;
 	var textCursorCopy = checkKeyPress(e, keyConfig.copyCharacterText);
 	var mouseCursorCopy = checkKeyPress(e, keyConfig.copyCharacterMouse);
 	if(!textCursorCopy && !mouseCursorCopy) return;
@@ -1644,6 +1649,7 @@ function event_keydown_copy_char(e) {
 function event_keydown_copy_color(e) {
 	if(Modal.isOpen) return;
 	if(!worldFocused) return;
+	if(isTextEntryElement(document.activeElement) && document.activeElement != elm.textInput) return;
 	var keyCopyColor = checkKeyPress(e, keyConfig.copyColor);
 	var keyCopyBgColor = checkKeyPress(e, keyConfig.copyBgColor);
 	if(!keyCopyColor && !keyCopyBgColor) return;
@@ -3510,7 +3516,7 @@ function event_keydown(e) {
 	}
 	if(actElm == elm.chatbar) return;
 	if(actElm == elm.confirm_js_code) return;
-	if(actElm.tagName == "INPUT" && actElm.type == "text" && actElm != elm.textInput) return;
+	if(isTextEntryElement(actElm) && actElm != elm.textInput) return;
 	if(actElm != elm.textInput) elm.textInput.focus();
 	stopPasting();
 	if(checkKeyPress(e, keyConfig.cursorUp)) { // arrow up
