@@ -4480,6 +4480,16 @@ function checkKeyPress(e, combination) {
 	if(e.keyCode == 39) e.key = "ArrowRight";
 	if(e.keyCode == 40) e.key = "ArrowDown";
 	var eKey = e.key;
+	if(!eKey || eKey == "Unidentified") {
+		if(e.code && /^Key[A-Z]$/.test(e.code)) {
+			eKey = e.code.slice(3);
+		} else {
+			var keyCode = getKeyCode(e);
+			if(keyCode >= 65 && keyCode <= 90) {
+				eKey = String.fromCharCode(keyCode);
+			}
+		}
+	}
 	// key must not be Ctrl/Shift/Alt because it's already stored in a boolean
 	if(eKey == "Control") eKey = "";
 	if(eKey == "Shift") eKey = "";
