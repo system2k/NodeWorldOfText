@@ -20,6 +20,8 @@ var chatWriteTmpBuffer   = "";
 var defaultChatColor     = window.localStorage ? parseInt(localStorage.getItem("chatcolor")) : null; // 24-bit Uint
 var chatPageUnreadBar    = null;
 var chatGlobalUnreadBar  = null;
+var chatScrollPage       = null;
+var chatScrollGlobal     = null;
 var chatGreentext        = true;
 var chatEmotes           = true;
 var chatExpandDuplicates = false;
@@ -195,6 +197,7 @@ function initChat() {
 	elm.chat_page_tab.addEventListener("click", function() {
 		elm.chat_page_tab.classList.add("chat_tab_selected");
 		elm.chat_global_tab.classList.remove("chat_tab_selected");
+		chatScrollGlobal = getChatScrollState(elm.global_chatfield);
 
 		elm.global_chatfield.style.display = "none";
 		elm.page_chatfield.style.display = "";
@@ -207,11 +210,15 @@ function initChat() {
 			initPageTabOpen = true;
 			elm.page_chatfield.scrollTop = elm.page_chatfield.scrollHeight;
 		}
+		setChatScrollState(elm.page_chatfield, chatScrollPage);
 	});
 
 	elm.chat_global_tab.addEventListener("click", function() {
 		elm.chat_global_tab.classList.add("chat_tab_selected");
 		elm.chat_page_tab.classList.remove("chat_tab_selected");
+
+		chatScrollPage = getChatScrollState(elm.page_chatfield);
+		chatScrollGlobal = getChatScrollState(elm.global_chatfield);
 
 		elm.global_chatfield.style.display = "";
 		elm.page_chatfield.style.display = "none";
@@ -224,6 +231,7 @@ function initChat() {
 			initGlobalTabOpen = true;
 			elm.global_chatfield.scrollTop = elm.global_chatfield.scrollHeight;
 		}
+		setChatScrollState(elm.global_chatfield, chatScrollGlobal);
 	});
 
 	w.on("chatMod", function(e) {
@@ -1442,6 +1450,24 @@ function insertNewChatElements() {
 		insertNewChatElementsIntoChatfield(elm.page_chatfield, chatAdditionsPage);
 	} else if(selectedChatTab == 1) {
 		insertNewChatElementsIntoChatfield(elm.global_chatfield, chatAdditionsGlobal);
+	}
+}
+
+function getChatScrollState(field) {
+	var maxScroll = field.scrollHeight - field.clientHeight;
+	var scroll = field.scrollTop;
+	return {
+		scroll: scroll,
+		bottom: maxScroll - scroll < 20
+	};
+}
+
+function setChatScrollState(field, state) {
+	if(!state) return;
+	if(state.bottom) {
+		field.scrollTop = field.scrollHeight - field.clientHeight;
+	} else {
+		field.scrollTop = state.scroll;
 	}
 }
 
