@@ -2454,14 +2454,17 @@ function event_mouseup(e, arg_pageX, arg_pageY) {
 	}
 	if(foundActiveSelection) return;
 
-	if(closest(e.target, elm.main_view) && canShowMobileKeyboard) {
+	// set cursor
+	var pos = getTileCoordsFromMouseCoords(pageX, pageY);
+	var targetTile = Tile.get(pos[0], pos[1]);
+	var canWriteCell = !targetTile || Permissions.can_edit_tile(state.userModel, state.worldModel, targetTile.properties, pos[2], pos[3]);
+
+	if(closest(e.target, elm.main_view) && canShowMobileKeyboard && canWriteCell) {
 		elm.textInput.focus();
 		elm.textInput.value = "";
 		compositionBuffer = "";
 	}
 
-	// set cursor
-	var pos = getTileCoordsFromMouseCoords(pageX, pageY);
 	w.emit("mouseUp", {
 		tileX: pos[0],
 		tileY: pos[1],
