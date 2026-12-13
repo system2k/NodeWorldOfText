@@ -4041,6 +4041,17 @@ function updateHoveredLink(mouseX, mouseY, evt, safe) {
 	}
 }
 
+function updateProtectedAreaCursor(tileX, tileY, charX, charY) {
+	if(regionSelectionsActive() || stampSelectionsActive()) return;
+	if(w.isLinking || w.isProtecting || isDragging) return;
+	var currentCursor = elm.owot.style.cursor;
+	if(currentCursor != defaultCursor && currentCursor != "default") return;
+	var onProtectedArea = !Permissions.user_matches_perm(state.userModel, state.worldModel, getCharProtection(tileX, tileY, charX, charY));
+	var desiredCursor = onProtectedArea ? "default" : defaultCursor;
+	if(currentCursor == desiredCursor) return;
+	elm.owot.style.cursor = desiredCursor;
+}
+
 function event_mousemove(e, arg_pageX, arg_pageY) {
 	currentMousePosition[0] = e.pageX;
 	currentMousePosition[1] = e.pageY;
@@ -4067,6 +4078,7 @@ function event_mousemove(e, arg_pageX, arg_pageY) {
 		draggable_element_mousemove[i](e, e.pageX, e.pageY);
 	}
 	updateHoveredLink(pageX, pageY, e);
+	updateProtectedAreaCursor(tileX, tileY, charX, charY);
 
 	var canvasTarget = e.target == elm.owot;
 
