@@ -8273,7 +8273,21 @@ var ws_functions = {
 
 			localProps.writability = props.writability;
 			if(props.cell_props) {
-				localProps.cell_props = props.cell_props;
+				var cellProps = {};
+				for(var propY in props.cell_props) {
+					var cellRow = props.cell_props[propY];
+					cellProps[propY] = Array.isArray(cellRow) ? cellRow.slice() : Object.assign({}, cellRow);
+				}
+				for(var i = 0; i < tellEdit.length; i++) {
+					var pendingEdit = tellEdit[i][0];
+					if(pendingEdit[0] != tileY || pendingEdit[1] != tileX) continue;
+					var pendingX = pendingEdit[3];
+					var pendingY = pendingEdit[2];
+					if(cellProps[pendingY]) {
+						delete cellProps[pendingY][pendingX];
+					}
+				}
+				localProps.cell_props = cellProps;
 			} else {
 				delete localProps.cell_props;
 			}
