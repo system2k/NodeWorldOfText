@@ -4412,6 +4412,7 @@ function event_wheel_zoom(e) {
 			dragStartX = pageX;
 			dragStartY = pageY;
 		}
+		if(linkAuto.active) linkAuto.lastPos = null;
 		e.preventDefault();
 		zoomGarbageCollect();
 	}
