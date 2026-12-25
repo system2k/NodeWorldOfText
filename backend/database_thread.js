@@ -17,27 +17,36 @@ function iterateCoop(coop) {
 	let start = performance.now();
 	let dataList = [];
 	let isDone = false;
-	while(true) {
-		let data = iter.next();
-		if(data.done) {
-			isDone = true;
-			break;
+	let error = null;
+	try {
+		while(true) {
+			let data = iter.next();
+			if(data.done) {
+				isDone = true;
+				break;
+			}
+			let value = data.value;
+			dataList.push(value);
+			if(performance.now() - start >= coopTimesliceMs) {
+				break;
+			}
 		}
-		let value = data.value;
-		dataList.push(value);
-		if(performance.now() - start >= coopTimesliceMs) {
-			break;
-		}
+	} catch(e) {
+		isDone = true;
+		error = utils.process_error_arg(e);
 	}
-	parentPort.postMessage({
-		id: id,
-		data: dataList,
-		isIteratorItem: true
-	});
+	if(dataList.length > 0) {
+		parentPort.postMessage({
+			id: id,
+			data: dataList,
+			isIteratorItem: true
+		});
+	}
 	if(isDone) {
 		parentPort.postMessage({
 			id: id,
-			data: null
+			data: null,
+			error
 		});
 	}
 	return isDone;
@@ -72,12 +81,25 @@ parentPort.on("message", function(data) {
 	var error = null;
 	var isCoop = false;
 	if(sql == "*INIT*") {
-		db = new sqlite3(param.path, {
-			readonly: Boolean(param.readonly)
-		});
-		db.pragma("foreign_keys = OFF");
-		if(param.WALEnabled) {
-			db.pragma("journal_mode = WAL");
+		try {
+			db = new sqlite3(param.path, {
+				readonly: Boolean(param.readonly)
+			});
+			db.pragma("foreign_keys = OFF");
+			if(param.WALEnabled && !param.readonly) {
+				db.pragma("journal_mode = WAL");
+			}
+		} catch(e) {
+			error = utils.process_error_arg(e);
+		}
+	} else if(sql == "*CLOSE*") {
+		try {
+			if(db) {
+				db.close();
+				db = null;
+			}
+		} catch(e) {
+			error = utils.process_error_arg(e);
 		}
 	} else {
 		try {
@@ -86,7 +108,7 @@ parentPort.on("message", function(data) {
 			} else {
 				let stmt = db.prepare(sql);
 				if(param == void 0) param = [];
-				if(!Array.isArray(param) && typeof param !== "object") {
+				if(!Array.isArray(param) && (typeof param !== "object" || ArrayBuffer.isView(param))) {
 					param = [param];
 				}
 				if(method == "run") {

@@ -659,15 +659,31 @@ class AsyncDBConnection {
 	load() {
 		let self = this;
 		let loadRes = null;
+		let loadRej = null;
+		let loadSettled = false;
+		let resolveLoad = () => {
+			if(loadSettled) return;
+			loadSettled = true;
+			loadRes();
+		};
+		let rejectLoad = (err) => {
+			if(loadSettled) return;
+			loadSettled = true;
+			loadRej(err);
+		};
 		this.bsqlThread = new worker.Worker(path.resolve(module.path, DATABASE_THREAD_PATH));
 		this.bsqlThread.on("online", async function() {
-			await self._run("*INIT*", {
-				path: path.resolve(module.path, self.databasePath),
-				WALEnabled: self.databaseWALEnabled,
-				readonly: self.databaseReadonly
-			});
-			self.databaseInitted = true;
-			loadRes();
+			try {
+				await self._run("*INIT*", {
+					path: path.resolve(module.path, self.databasePath),
+					WALEnabled: self.databaseWALEnabled,
+					readonly: self.databaseReadonly
+				});
+				self.databaseInitted = true;
+				resolveLoad();
+			} catch(err) {
+				rejectLoad(err);
+			}
 		});
 
 		this.bsqlThread.on("message", function(data) {
@@ -677,7 +693,9 @@ class AsyncDBConnection {
 			var isIteratorItem = data.isIteratorItem;
 			var cb = self.bsqlRequests[id];
 			if(isIteratorItem) {
-				self.bsqlIterCallbacks[id](res);
+				if(self.bsqlIterCallbacks[id]) {
+					self.bsqlIterCallbacks[id](res);
+				}
 			} else if(cb) {
 				delete self.bsqlRequests[id];
 				delete self.bsqlIterCallbacks[id];
@@ -691,23 +709,54 @@ class AsyncDBConnection {
 
 		this.bsqlThread.on("error", function(err) {
 			console.log("Error", err, self.databasePath);
+			rejectLoad(err);
+			self._rejectAllPending(err);
+		});
+
+		this.bsqlThread.on("exit", function(code) {
+			self.databaseTerminated = true;
+			let err = new Error("Database worker exited with code " + code + ": " + self.databasePath);
+			rejectLoad(err);
+			self._rejectAllPending(err);
 		});
 
 		return new Promise(function(res, rej) {
 			loadRes = res;
+			loadRej = rej;
 		});
+	}
+
+	_rejectAllPending(err) {
+		for(let id in this.bsqlRequests) {
+			let cb = this.bsqlRequests[id];
+			delete this.bsqlRequests[id];
+			delete this.bsqlIterCallbacks[id];
+			cb[1](err);
+		}
+	}
+
+	async close() {
+		if(this.bsqlThread && !this.databaseTerminated) {
+			try {
+				await this._run("*CLOSE*", null, "close");
+			} catch(e) {
+				handle_error(e);
+			}
+			this.terminate();
+		}
 	}
 
 	terminate() {
 		if(this.bsqlThread) {
-			this.bsqlThread.terminate();
 			this.databaseTerminated = true;
+			this._rejectAllPending(new Error("Database worker terminated: " + this.databasePath));
+			this.bsqlThread.terminate();
 		}
 	}
 
 	_run(query, param, method, id, iterCallback) {
 		if(this.databaseTerminated) {
-			throw new Error("Can't execute query - database is already terminated: " + this.databasePath);
+			return Promise.reject(new Error("Can't execute query - database is already terminated: " + this.databasePath));
 		}
 		let self = this;
 		if(id == void 0) {
@@ -729,14 +778,31 @@ class AsyncDBConnection {
 		}
 	}
 
-	_normalizeArgs(buffer) {
-		if(!Array.isArray(buffer)) return buffer;
-		for(var i = 0; i < buffer.length; i++) {
-			if(typeof buffer[i] == "boolean") {
-				buffer[i] = Number(buffer[i]);
-			}
+	_normalizeArgs(args) {
+		if(typeof args == "boolean") {
+			return Number(args);
 		}
-		return buffer;
+		if(Array.isArray(args)) {
+			let copy = null;
+			for(var i = 0; i < args.length; i++) {
+				if(typeof args[i] == "boolean") {
+					if(!copy) copy = args.slice();
+					copy[i] = Number(copy[i]);
+				}
+			}
+			return copy || args;
+		}
+		if(args && typeof args == "object" && !ArrayBuffer.isView(args)) {
+			let copy = null;
+			for(let a in args) {
+				if(Object.prototype.hasOwnProperty.call(args, a) && typeof args[a] == "boolean") {
+					if(!copy) copy = Object.assign({}, args);
+					copy[a] = Number(copy[a]);
+				}
+			}
+			return copy || args;
+		}
+		return args;
 	}
 
 	// gets data from the database (only 1 row at a time)
@@ -759,13 +825,6 @@ class AsyncDBConnection {
 		args = this._normalizeArgs(args);
 		let res;
 		try {
-			if (args instanceof Object) {
-				for (let a in args) {
-					if (typeof args[a] == "boolean") {
-						args[a] = Number(args[a]);
-					}
-				}
-			}
 			res = await this._run(command, args, "run");
 		} catch(err) {
 			throw {
@@ -798,17 +857,31 @@ class AsyncDBConnection {
 
 	// get multiple rows but execute a function for every row
 	async each(command, args, callback, isCooperative) {
-		args = this._normalizeArgs(args);
 		if(typeof args == "function") {
 			callback = args;
 			args = [];
 		}
+		args = this._normalizeArgs(args);
+		let callbackError = false;
+		let cbErrDesc = null;
+		let processRow = function(row) {
+			try {
+				callback(row);
+			} catch(e) {
+				if(!callbackError) {
+					callbackError = true;
+					cbErrDesc = e;
+				}
+			}
+		};
 		try {
 			await this._run(command, args, isCooperative ? "each_coop" : "each", null, function(data) {
-				try {
-					callback(data);
-				} catch(e) {
-					handle_error(e);
+				if(isCooperative) {
+					for(let i = 0; i < data.length; i++) {
+						processRow(data[i]);
+					}
+				} else {
+					processRow(data);
 				}
 			});
 		} catch(err) {
@@ -816,6 +889,9 @@ class AsyncDBConnection {
 				sqlite_error: err,
 				input: { command, args }
 			};
+		}
+		if(callbackError) {
+			throw cbErrDesc;
 		}
 	}
 
@@ -827,7 +903,7 @@ class AsyncDBConnection {
 		} catch(err) {
 			throw {
 				sqlite_error: err,
-				input: { command, args }
+				input: { command }
 			};
 		}
 	}
@@ -842,42 +918,59 @@ class AsyncDBConnection {
  * 	If true is returned, then the iteration is terminated early.
  */
 function executeAsyncParallelIterator(iterator, parallelCount, processor) {
-	let finalize = null;
-	let isStopped = false;
-	let maxJobCount = 0;
-	let totalJobCount = 0;
-
-	let finalCheck = () => {
-		totalJobCount++;
-		if(totalJobCount >= maxJobCount) {
-			finalize();
-		}
-	}
-
-	let consumer = (retVal) => {
-		if(retVal === true) isStopped = true;
-		if(isStopped) return;
-		let nextValue = iterator.next();
-		if(nextValue.done) {
-			isStopped = true;
-			return;
-		}
-		maxJobCount++;
-		processor(nextValue.value).then(consumer).then(finalCheck);
-	}
-
-	for(let i = 0; i < parallelCount; i++) {
-		consumer();
-		if(isStopped) {
-			if(maxJobCount == 0) {
-				return Promise.resolve();
-			}
-			break;
-		}
-	}
-
 	return new Promise(function(res, rej) {
-		finalize = res;
+		let isStopped = false;
+		let hasRejected = false;
+		let maxJobCount = 0;
+		let totalJobCount = 0;
+
+		let fail = (err) => {
+			if(hasRejected) return;
+			hasRejected = true;
+			isStopped = true;
+			rej(err);
+		};
+
+		let finalCheck = () => {
+			totalJobCount++;
+			if(!hasRejected && totalJobCount >= maxJobCount) {
+				res();
+			}
+		};
+
+		let consumer = (retVal) => {
+			if(retVal === true) isStopped = true;
+			if(isStopped) return;
+			let nextValue;
+			try {
+				nextValue = iterator.next();
+			} catch(err) {
+				fail(err);
+				return;
+			}
+			if(nextValue.done) {
+				isStopped = true;
+				return;
+			}
+			maxJobCount++;
+			Promise.resolve()
+				.then(() => processor(nextValue.value))
+				.then(consumer)
+				.then(finalCheck, fail);
+		};
+
+		for(let i = 0; i < parallelCount; i++) {
+			consumer();
+			if(isStopped) {
+				if(!hasRejected && maxJobCount == 0) {
+					res();
+				}
+				break;
+			}
+		}
+		if(!hasRejected && maxJobCount == 0) {
+			res();
+		}
 	});
 }
 
@@ -886,20 +979,19 @@ class TileReaderPool {
 	databaseWALEnabled = false;
 	databaseThreadCount = 0;
 	databaseInstances = [];
-	rateLimSeq = 1;
 
 	ipRateLimits = {
 		indiv: {
 			busy: {},
-			queue: []
+			queues: {}
 		}, // individual IP addresses
 		v4Sub16: {
 			busy: {},
-			queue: []
+			queues: {}
 		}, // ipv4 /16 subnet
 		v6Sub56: {
 			busy: {},
-			queue: []
+			queues: {}
 		} // ipv6 /56 subnet
 	};
 
@@ -961,6 +1053,9 @@ class TileReaderPool {
 				dbMinVal = inst.activeTiles;
 			}
 		}
+		if(!dbMin) {
+			throw new Error("Tile reader pool is not loaded");
+		}
 
 		let area = (y2 - y1 + 1) * (x2 - x1 + 1);
 		let yCount = y2 - y1 + 1;
@@ -971,125 +1066,136 @@ class TileReaderPool {
 		let tiles = [];
 		dbMin.activeTiles += area;
 		let totalRecv = 0;
-		await dbMin.db.each(
-			"SELECT * FROM tile WHERE world_id=? AND tileX >= ? AND tileX <= ? AND tileY IN (" + new Array(yCount).fill("?").join(",") + ")",
-			qParam, (newData) => {
-				tiles.push(...newData);
-				// we want to shrink the number of active tiles as the tiles are being received.
-				// towards the end, we will then remove the remaining area.
-				dbMin.activeTiles -= newData.length;
-				totalRecv += newData.length;
-			}, true
-		);
-		dbMin.activeTiles -= (area - totalRecv);
+		try {
+			await dbMin.db.each(
+				"SELECT * FROM tile WHERE world_id=? AND tileX >= ? AND tileX <= ? AND tileY IN (" + new Array(yCount).fill("?").join(",") + ")",
+				qParam, (row) => {
+					tiles.push(row);
+					// we want to shrink the number of active tiles as the tiles are being received.
+					// towards the end, we will then remove the remaining area.
+					dbMin.activeTiles--;
+					totalRecv++;
+				}, true
+			);
+		} finally {
+			dbMin.activeTiles -= (area - totalRecv);
+		}
 		return tiles;
 	}
 
-	_checkRateLimit(ipAddress) {
+	_parseRateLimitKey(ipAddress) {
+		if(!ipAddress || ipAddress[0] == null) return null;
 		let ipAddressVal = ipAddress[0];
 		let ipAddressFam = ipAddress[1];
-
-		let exceededIndiv = false;
-		let exceededSub = false;
-
-		let iRate = this.ipRateLimits.indiv.busy[ipAddressVal];
-		let sRate, sKey, sObj;
 		if(ipAddressFam == 4) {
-			sObj = this.ipRateLimits.v4Sub16.busy;
-			sKey = Math.floor(ipAddressVal / 0xFFFF);
-			sRate = sObj[sKey];
+			let num = Number(ipAddressVal);
+			if(!Number.isFinite(num)) return null;
+			return {
+				indivKey: "4:" + num,
+				subKey: String(Math.floor(num / 0x10000)),
+				subLimit: 40,
+				subObj: this.ipRateLimits.v4Sub16
+			};
 		} else if(ipAddressFam == 6) {
-			sObj = this.ipRateLimits.v6Sub56.busy;
-			sKey = BigInt(ipAddressVal) / (256n ** (16n - 7n));
-			sRate = sObj[sKey];
-		}
-
-		if(iRate != null) {
-			if(iRate >= 8) {
-				exceededIndiv = true;
+			let big;
+			try {
+				big = BigInt(ipAddressVal);
+			} catch(e) {
+				return null;
 			}
-		} else {
-			this.ipRateLimits.indiv.busy[ipAddressVal] = 0;
+			return {
+				indivKey: "6:" + big,
+				subKey: String(big / (256n ** (16n - 7n))),
+				subLimit: 90,
+				subObj: this.ipRateLimits.v6Sub56
+			};
 		}
+		return null;
+	}
 
-		if(sRate != null) {
-			if((ipAddressFam == 4 && sRate >= 40) || (ipAddressFam == 6 && sRate >= 90)) {
-				exceededSub = true;
+	_canStartWaiter(key) {
+		let iRate = this.ipRateLimits.indiv.busy[key.indivKey] || 0;
+		let sRate = key.subObj.busy[key.subKey] || 0;
+		return iRate < 8 && sRate < key.subLimit;
+	}
+
+	_startWaiter(key) {
+		this.ipRateLimits.indiv.busy[key.indivKey] = (this.ipRateLimits.indiv.busy[key.indivKey] || 0) + 1;
+		key.subObj.busy[key.subKey] = (key.subObj.busy[key.subKey] || 0) + 1;
+	}
+
+	_drainQueue(queueObj, queueKey) {
+		let queue = queueObj.queues[queueKey];
+		if(!queue) return;
+		let i = 0;
+		while(i < queue.length) {
+			let waiter = queue[i];
+			if(waiter.started) {
+				queue.splice(i, 1);
+				continue;
 			}
-		} else {
-			sObj[sKey] = 0;
+			if(this._canStartWaiter(waiter.key)) {
+				waiter.started = true;
+				queue.splice(i, 1);
+				this._startWaiter(waiter.key);
+				waiter.res();
+				continue;
+			}
+			i++;
 		}
-
-		if(exceededIndiv || exceededSub) {
-			return new Promise((res) => {
-				let callback = () => {
-					this.ipRateLimits.indiv.busy[ipAddressVal]++;
-					sObj[sKey]++;
-					res();
-				}
-				if(exceededIndiv) {
-					this.ipRateLimits.indiv.queue.push([callback, this.rateLimSeq++]);
-				} else {
-					if(ipAddressFam == 4) {
-						this.ipRateLimits.v4Sub16.queue.push([callback, this.rateLimSeq++]);
-					} else if(ipAddressFam == 6) {
-						this.ipRateLimits.v6Sub56.queue.push([callback, this.rateLimSeq++]);
-					}
-				}
-			});
-		} else {
-			this.ipRateLimits.indiv.busy[ipAddressVal]++;
-			sObj[sKey]++;
+		if(queue.length == 0) {
+			delete queueObj.queues[queueKey];
 		}
 	}
 
-	_releaseRateLimit(ipAddress) {
-		let ipAddressVal = ipAddress[0];
-		let ipAddressFam = ipAddress[1];
+	_checkRateLimit(ipAddress) {
+		let key = this._parseRateLimitKey(ipAddress);
+		if(!key) return;
 
-		let indivQueue = this.ipRateLimits.indiv.queue;
-		let subQueue;
-		if(ipAddressFam == 4) {
-			subQueue = this.ipRateLimits.v4Sub16.queue;
-		} else if(ipAddressFam == 6) {
-			subQueue = this.ipRateLimits.v6Sub56.queue;
+		if(this._canStartWaiter(key)) {
+			this._startWaiter(key);
+			return;
 		}
 
-		let indivPeek = indivQueue[0];
-		let subPeek = subQueue[0];
-
-		let minQueue;
-		if(indivPeek && subPeek) {
-			if(indivPeek[1] > subPeek[1]) {
-				minQueue = subPeek[0];
-				subQueue.shift();
-			} else {
-				minQueue = indivPeek[0];
-				indivQueue.shift();
+		let iRate = this.ipRateLimits.indiv.busy[key.indivKey] || 0;
+		let sRate = key.subObj.busy[key.subKey] || 0;
+		return new Promise((res) => {
+			let waiter = { key, res, started: false };
+			if(iRate >= 8) {
+				if(!this.ipRateLimits.indiv.queues[key.indivKey]) {
+					this.ipRateLimits.indiv.queues[key.indivKey] = [];
+				}
+				this.ipRateLimits.indiv.queues[key.indivKey].push(waiter);
 			}
-		} else if(indivPeek) {
-			minQueue = indivPeek[0];
-			indivQueue.shift();
-		} else if(subPeek) {
-			minQueue = subPeek[0];
-			subQueue.shift();
+			if(sRate >= key.subLimit) {
+				if(!key.subObj.queues[key.subKey]) {
+					key.subObj.queues[key.subKey] = [];
+				}
+				key.subObj.queues[key.subKey].push(waiter);
+			}
+		});
+	}
+
+	_releaseRateLimit(ipAddress) {
+		let key = this._parseRateLimitKey(ipAddress);
+		if(!key) return;
+
+		let iRate = (this.ipRateLimits.indiv.busy[key.indivKey] || 0) - 1;
+		if(iRate > 0) {
+			this.ipRateLimits.indiv.busy[key.indivKey] = iRate;
+		} else {
+			delete this.ipRateLimits.indiv.busy[key.indivKey];
 		}
 
-		let sKey, sObj;
-		if(ipAddressFam == 4) {
-			sObj = this.ipRateLimits.v4Sub16.busy;
-			sKey = Math.floor(ipAddressVal / (0xFFFF));
-		} else if(ipAddressFam == 6) {
-			sObj = this.ipRateLimits.v6Sub56.busy;
-			sKey = BigInt(ipAddressVal) / (256n ** (16n - 7n));
+		let sRate = (key.subObj.busy[key.subKey] || 0) - 1;
+		if(sRate > 0) {
+			key.subObj.busy[key.subKey] = sRate;
+		} else {
+			delete key.subObj.busy[key.subKey];
 		}
 
-		this.ipRateLimits.indiv.busy[ipAddressVal]--;
-		sObj[sKey]--;
-
-		if(minQueue) {
-			minQueue();
-		}
+		this._drainQueue(this.ipRateLimits.indiv, key.indivKey);
+		this._drainQueue(key.subObj, key.subKey);
 	}
 
 	async fetchRegion(worldId, x1, y1, x2, y2, ipAddress, statusCallback) {
@@ -1100,16 +1206,19 @@ class TileReaderPool {
 		await executeAsyncParallelIterator(stepper, this.databaseThreadCount, async (pos) => {
 			let data = null;
 			let isCanceled = false;
+			let acquired = false;
 			if(ipAddress) {
 				await this._checkRateLimit(ipAddress);
+				acquired = true;
 			}
 			try {
 				data = await this._loadRegionFromDb(worldId, pos.x1, pos.y1, pos.x2, pos.y2);
 			} catch(e) {
 				handle_error(e);
-			}
-			if(ipAddress) {
-				this._releaseRateLimit(ipAddress);
+			} finally {
+				if(acquired) {
+					this._releaseRateLimit(ipAddress);
+				}
 			}
 			if(data) {
 				tiles.push(...data);
@@ -1127,6 +1236,12 @@ class TileReaderPool {
 		return tiles;
 	}
 
+	async close() {
+		await Promise.all(this.databaseInstances.map((inst) => {
+			return inst.db.close();
+		}));
+	}
+
 	terminate() {
 		for(let inst of this.databaseInstances) {
 			inst.db.terminate();
@@ -1136,6 +1251,9 @@ class TileReaderPool {
 
 async function loadDbSystems() {
 	let WALEnabled = true;
+	let threadCount = (settings && Number.isInteger(settings.database_thread_count) && settings.database_thread_count > 0)
+		? settings.database_thread_count
+		: DATABASE_THREAD_COUNT;
 
 	db = new AsyncDBConnection(serverDBPath, WALEnabled, false);
 	db_edits = new AsyncDBConnection(editsDBPath, WALEnabled, false);
@@ -1143,7 +1261,7 @@ async function loadDbSystems() {
 	db_img = new AsyncDBConnection(imageDBPath, WALEnabled, false);
 	db_misc = new AsyncDBConnection(miscDBPath, WALEnabled, false);
 
-	db_tileReadPool = new TileReaderPool(serverDBPath, WALEnabled, DATABASE_THREAD_COUNT);
+	db_tileReadPool = new TileReaderPool(serverDBPath, WALEnabled, threadCount);
 
 	await Promise.all([
 		db.load(),
@@ -1157,13 +1275,15 @@ async function loadDbSystems() {
 	await db_tileReadPool.load();
 }
 
-function terminateDbSystems() {
-	db.terminate();
-	db_edits.terminate();
-	db_chat.terminate();
-	db_img.terminate();
-	db_misc.terminate();
-	db_tileReadPool.terminate();
+async function terminateDbSystems() {
+	let closers = [];
+	if(db) closers.push(db.close());
+	if(db_edits) closers.push(db_edits.close());
+	if(db_chat) closers.push(db_chat.close());
+	if(db_img) closers.push(db_img.close());
+	if(db_misc) closers.push(db_misc.close());
+	if(db_tileReadPool) closers.push(db_tileReadPool.close());
+	await Promise.all(closers);
 }
 
 async function loadEmail() {
@@ -2881,7 +3001,7 @@ function stopServer(restart, maintenance) {
 
 			await loopCommitRestrictions(true);
 
-			terminateDbSystems();
+			await terminateDbSystems();
 		} catch(e) {
 			handle_error(e);
 			console.log(e);
