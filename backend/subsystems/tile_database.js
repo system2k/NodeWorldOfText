@@ -1060,37 +1060,50 @@ function appendToEditLogQueue(tileX, tileY, userID, data, worldID, date) {
 
 async function flushBulkWriteQueue() {
 	let bulkCallbackResponses = [];
-	await db.run("BEGIN");
+	var elm = bulkWriteQueue[0];
+	bulkWriteQueue.shift();
+	var edits = elm[0];
+	var response = elm[1];
+	let committed = false;
 	try {
-		var elm = bulkWriteQueue[0];
-		bulkWriteQueue.shift();
-		var edits = elm[0];
-		var response = elm[1];
-		for(var i = 0; i < edits.length; i++) {
-			var command = edits[i];
-			var sql = command[0];
-			var params = command[1];
-			var callback = command[2];
-			try {
-				var resp = await db.run(sql, params);
-				if(callback) {
-					bulkCallbackResponses.push({ callback, data: resp });
+		await db.run("BEGIN");
+		try {
+			for(var i = 0; i < edits.length; i++) {
+				var command = edits[i];
+				var sql = command[0];
+				var params = command[1];
+				var callback = command[2];
+				try {
+					var resp = await db.run(sql, params);
+					if(callback) {
+						bulkCallbackResponses.push({ callback, data: resp });
+					}
+				} catch(e) {
+					handle_error(e, true);
 				}
-			} catch(e) {
-				handle_error(e, true);
 			}
+		} catch(e) {
+			handle_error(e, true);
 		}
+		await db.run("COMMIT");
+		committed = true;
 	} catch(e) {
 		handle_error(e, true);
-	}
-	await db.run("COMMIT");
-	// only execute callbacks after commit
-	for (let i = 0; i < bulkCallbackResponses.length; i++) {
-		let ret = bulkCallbackResponses[i];
 		try {
-			ret.callback(ret.data);
-		} catch (e) {
-			handle_error(e, true);
+			await db.run("ROLLBACK");
+		} catch(re) {
+			handle_error(re, true);
+		}
+	}
+	if(committed) {
+		// only execute callbacks after commit
+		for (let i = 0; i < bulkCallbackResponses.length; i++) {
+			let ret = bulkCallbackResponses[i];
+			try {
+				ret.callback(ret.data);
+			} catch (e) {
+				handle_error(e, true);
+			}
 		}
 	}
 	bulkWriteBusy = false;

@@ -81,9 +81,10 @@ module.exports = async function(data, server, params) {
 	}
 
 	var fetchedTiles = {};
+	var rateLimitIp = (ipAddressVal != null && (ipAddressFam == 4 || ipAddressFam == 6)) ? [ipAddressVal, ipAddressFam] : null;
 	for(var i = 0; i < len; i++) {
 		if(params.ws && params.ws.readyState !== WebSocket.OPEN) {
-			break;
+			return null;
 		}
 		var rect = data.fetchRectangles[i];
 
@@ -96,11 +97,14 @@ module.exports = async function(data, server, params) {
 				tiles[ty + "," + tx] = null;
 			}
 		}
-		var fetched = await db_tileReadPool.fetchRegion(world.id, x1, y1, x2, y2, [ipAddressVal, ipAddressFam], (status, cancel) => {
+		var fetched = await db_tileReadPool.fetchRegion(world.id, x1, y1, x2, y2, rateLimitIp, (status, cancel) => {
 			if(params.ws && params.ws.readyState !== WebSocket.OPEN) {
 				cancel();
 			}
 		});
+		if(params.ws && params.ws.readyState !== WebSocket.OPEN) {
+			return null;
+		}
 		for(var t = 0; t < fetched.length; t++) {
 			var tileX = fetched[t].tileX;
 			var tileY = fetched[t].tileY;
